@@ -2,6 +2,7 @@ import 'package:material_ui/material_ui.dart';
 
 import '../models/ghat_route.dart';
 import '../theme/app_theme.dart';
+import 'uphill_gear_screen.dart';
 
 class HomeScreen extends StatelessWidget {
   const HomeScreen({
@@ -371,6 +372,24 @@ class HomeScreen extends StatelessWidget {
             ],
           ),
           const SizedBox(height: 16),
+          Card(
+            child: ListTile(
+              leading: Icon(Icons.settings_suggest_outlined,
+                  color: colorScheme.primary),
+              title: const Text('Uphill Gear Advisor'),
+              subtitle: const Text(
+                  'Get gear recommendations for steep climbs & loads'),
+              trailing: const Icon(Icons.chevron_right),
+              onTap: () {
+                Navigator.of(context).push(
+                  MaterialPageRoute(
+                    builder: (_) => const UphillGearScreen(),
+                  ),
+                );
+              },
+            ),
+          ),
+          const SizedBox(height: 12),
           Card(
             child: ListTile(
               leading: Icon(Icons.checklist_rtl, color: colorScheme.primary),
