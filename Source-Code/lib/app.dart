@@ -1,49 +1,159 @@
 import 'package:material_ui/material_ui.dart';
+import 'package:shared_preferences/shared_preferences.dart';
 
-import 'screens/calculator_screen.dart';
-import 'screens/dashboard_screen.dart';
-import 'screens/guide_screen.dart';
-import 'screens/history_screen.dart';
+import 'models/checklist_item.dart';
+import 'models/ghat_route.dart';
+import 'screens/checklist_screen.dart';
+import 'screens/drive_mode_screen.dart';
+import 'screens/home_screen.dart';
+import 'screens/routes_screen.dart';
+import 'screens/sos_screen.dart';
 import 'theme/app_theme.dart';
 
-class RainWaterApp extends StatefulWidget {
-  const RainWaterApp({super.key});
+class HillDriveGuideApp extends StatefulWidget {
+  const HillDriveGuideApp({super.key});
 
   @override
-  State<RainWaterApp> createState() => _RainWaterAppState();
+  State<HillDriveGuideApp> createState() => _HillDriveGuideAppState();
 }
 
-class _RainWaterAppState extends State<RainWaterApp> {
-  final ThemeMode _themeMode = ThemeMode.system;
+class _HillDriveGuideAppState extends State<HillDriveGuideApp> {
+  static const _checklistKey = 'hilldriveguide_checklist_ids';
+  static const _themeKey = 'hilldriveguide_theme_option';
+
   int _selectedIndex = 0;
+  AppThemeOption _themeOption = AppThemeOption.system;
+  final Set<String> _checkedIds = {};
+
+  @override
+  void initState() {
+    super.initState();
+    _loadPreferences();
+  }
+
+  Future<void> _loadPreferences() async {
+    final prefs = await SharedPreferences.getInstance();
+    final savedChecks = prefs.getStringList(_checklistKey);
+    final savedTheme = prefs.getString(_themeKey);
+    if (!mounted) return;
+    setState(() {
+      if (savedChecks != null) {
+        _checkedIds
+          ..clear()
+          ..addAll(savedChecks);
+      }
+      if (savedTheme != null) {
+        _themeOption = AppThemeOption.values.firstWhere(
+          (e) => e.name == savedTheme,
+          orElse: () => AppThemeOption.system,
+        );
+      }
+    });
+  }
+
+  Future<void> _toggleChecklist(String id) async {
+    setState(() {
+      if (!_checkedIds.add(id)) {
+        _checkedIds.remove(id);
+      }
+    });
+    final prefs = await SharedPreferences.getInstance();
+    await prefs.setStringList(_checklistKey, _checkedIds.toList());
+  }
+
+  Future<void> _resetChecklist() async {
+    setState(_checkedIds.clear);
+    final prefs = await SharedPreferences.getInstance();
+    await prefs.remove(_checklistKey);
+  }
+
+  Future<void> _setThemeOption(AppThemeOption option) async {
+    setState(() => _themeOption = option);
+    final prefs = await SharedPreferences.getInstance();
+    await prefs.setString(_themeKey, option.name);
+  }
+
+  ThemeData get _activeLightTheme =>
+      _themeOption == AppThemeOption.fogNight ? AppTheme.fogNight : AppTheme.light;
+
+  ThemeData get _activeDarkTheme =>
+      _themeOption == AppThemeOption.fogNight ? AppTheme.fogNight : AppTheme.dark;
+
+  ThemeMode get _themeMode => switch (_themeOption) {
+        AppThemeOption.system => ThemeMode.system,
+        AppThemeOption.light => ThemeMode.light,
+        AppThemeOption.dark => ThemeMode.dark,
+        AppThemeOption.fogNight => ThemeMode.dark,
+      };
 
   @override
   Widget build(BuildContext context) {
-    final destinations = <Widget>[
-      DashboardScreen(onCalculate: () => setState(() => _selectedIndex = 1)),
-      const CalculatorScreen(),
-      const HistoryScreen(),
-      const GuideScreen(),
-    ];
-
     return MaterialApp(
-      title: 'RainWater Calculator',
+      title: 'HillDriveGuide',
       debugShowCheckedModeBanner: false,
-      theme: AppTheme.light,
-      darkTheme: AppTheme.dark,
+      theme: _activeLightTheme,
+      darkTheme: _activeDarkTheme,
       themeMode: _themeMode,
-      home: Scaffold(
-        body: IndexedStack(index: _selectedIndex, children: destinations),
-        bottomNavigationBar: NavigationBar(
-          selectedIndex: _selectedIndex,
-          onDestinationSelected: (index) => setState(() => _selectedIndex = index),
-          destinations: const [
-            NavigationDestination(icon: Icon(Icons.home_outlined), selectedIcon: Icon(Icons.home), label: 'Home'),
-            NavigationDestination(icon: Icon(Icons.calculate_outlined), selectedIcon: Icon(Icons.calculate), label: 'Calculate'),
-            NavigationDestination(icon: Icon(Icons.history_outlined), selectedIcon: Icon(Icons.history), label: 'History'),
-            NavigationDestination(icon: Icon(Icons.menu_book_outlined), selectedIcon: Icon(Icons.menu_book), label: 'Guide'),
-          ],
-        ),
+      home: Builder(
+        builder: (navContext) {
+          final destinations = <Widget>[
+            HomeScreen(
+              onStartDrive: () {
+                Navigator.of(navContext).push(
+                  MaterialPageRoute(
+                    builder: (_) =>
+                        DriveModeScreen(route: sampleGhatRoutes.first),
+                  ),
+                );
+              },
+              onOpenRoutes: () => setState(() => _selectedIndex = 1),
+              onOpenChecklist: () => setState(() => _selectedIndex = 2),
+              onOpenSos: () => setState(() => _selectedIndex = 3),
+              checklistCompleted: _checkedIds.length,
+              checklistTotal: defaultChecklistItems.length,
+              themeOption: _themeOption,
+              onThemeChanged: _setThemeOption,
+            ),
+            const RoutesScreen(),
+            ChecklistScreen(
+              checkedIds: _checkedIds,
+              onToggle: _toggleChecklist,
+              onReset: _resetChecklist,
+            ),
+            const SosScreen(),
+          ];
+
+          return Scaffold(
+            body: IndexedStack(index: _selectedIndex, children: destinations),
+            bottomNavigationBar: NavigationBar(
+              selectedIndex: _selectedIndex,
+              onDestinationSelected: (index) =>
+                  setState(() => _selectedIndex = index),
+              destinations: const [
+                NavigationDestination(
+                  icon: Icon(Icons.home_outlined),
+                  selectedIcon: Icon(Icons.home),
+                  label: 'Home',
+                ),
+                NavigationDestination(
+                  icon: Icon(Icons.alt_route_outlined),
+                  selectedIcon: Icon(Icons.alt_route),
+                  label: 'Routes',
+                ),
+                NavigationDestination(
+                  icon: Icon(Icons.checklist_outlined),
+                  selectedIcon: Icon(Icons.checklist),
+                  label: 'Checklist',
+                ),
+                NavigationDestination(
+                  icon: Icon(Icons.sos_outlined),
+                  selectedIcon: Icon(Icons.sos),
+                  label: 'SOS',
+                ),
+              ],
+            ),
+          );
+        },
       ),
     );
   }
